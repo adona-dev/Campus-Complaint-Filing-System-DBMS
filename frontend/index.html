@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Campus Issue Manager</title>
+
+  <style>
+    body {
+      font-family: Arial;
+      background: linear-gradient(to right, #4facfe, #00f2fe);
+      padding: 20px;
+    }
+
+    .container {
+      max-width: 800px;
+      margin: auto;
+      background: white;
+      padding: 20px;
+      border-radius: 10px;
+    }
+
+    input {
+      width: 100%;
+      margin: 5px 0;
+      padding: 8px;
+    }
+
+    button {
+      padding: 8px 12px;
+      margin: 5px;
+      background: #007bff;
+      color: white;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+
+    .card {
+      border-left: 5px solid #007bff;
+      padding: 10px;
+      margin-top: 10px;
+      background: #f9f9f9;
+    }
+
+    .resolved { color: green; }
+    .pending { color: red; }
+    .rejected { color: orange; }
+    .approved { color: blue; }
+
+    /* Stats */
+    #stats {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .stat-box {
+      flex: 1;
+      padding: 10px;
+      border-radius: 8px;
+      color: white;
+      text-align: center;
+    }
+
+    .pending-box { background: red; }
+    .resolved-box { background: green; }
+    .rejected-box { background: orange; }
+    .approved-box { background: blue; }
+  </style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>Select Role</h2>
+<select id="role" onchange="load()">
+  <option value="user">User</option>
+  <option value="admin">Admin</option>
+</select>
+
+<hr>
+
+<h2>📊 Stats Dashboard</h2>
+<div id="stats"></div>
+
+<hr>
+
+<!-- USER FORM -->
+<div id="userSection">
+  <h2>Add Complaint</h2>
+  <input id="title" placeholder="Title">
+  <input id="desc" placeholder="Description">
+  <input id="priority" placeholder="Priority">
+  <input id="location" placeholder="Location">
+  <button onclick="add()">Submit</button>
+</div>
+
+<h2>Complaints</h2>
+<div id="list"></div>
+
+</div>
+
+<script>
+const API = "http://localhost:3000";
+
+// Add complaint
+async function add() {
+  await fetch(API + "/add", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      title: title.value,
+      description: desc.value,
+      priority: priority.value,
+      location: location.value
+    })
+  });
+
+  title.value = "";
+  desc.value = "";
+  priority.value = "";
+  location.value = "";
+
+  load();
+}
+
+// Load stats
+async function loadStats() {
+  const res = await fetch(API + "/stats");
+  const data = await res.json();
+
+  let html = "";
+  data.forEach(s => {
+    html += `
+      <div class="stat-box ${s._id}-box">
+        <h3>${s._id}</h3>
+        <p>${s.count}</p>
+      </div>
+    `;
+  });
+
+  document.getElementById("stats").innerHTML = html;
+}
+
+// Load complaints
+async function load() {
+  const res = await fetch(API + "/all");
+  let data = await res.json();
+
+  const role = document.getElementById("role").value;
+
+  // Hide form for admin
+  document.getElementById("userSection").style.display =
+    role === "admin" ? "none" : "block";
+
+  // Sort
+  data.sort((a, b) => {
+    if (a.status === "resolved") return 1;
+    if (b.status === "resolved") return -1;
+    return 0;
+  });
+
+  list.innerHTML = data.map(c => `
+    <div class="card">
+      <b>${c.title}</b><br>
+      ${c.description}<br>
+      <span class="${c.status}">${c.status}</span><br>
+
+      ${c.adminMessage ? "<br>Admin: " + c.adminMessage : ""}
+      ${c.rejectionReason ? "<br>Rejected: " + c.rejectionReason : ""}
+
+      <br><br>
+
+      ${role === "admin" && c.status === "pending" ? `
+        <input id="msg_${c._id}" placeholder="Resolution message">
+        <button onclick="resolve('${c._id}')">Resolve</button>
+
+        <input id="rej_${c._id}" placeholder="Reject reason">
+        <button onclick="reject('${c._id}')">Reject</button>
+      ` : ""}
+
+      ${role === "user" && c.status === "resolved" ? `
+        <button onclick="approve('${c._id}')">Done</button>
+      ` : ""}
+
+      ${role === "user" ? `
+        <button onclick="del('${c._id}')">Delete</button>
+      ` : ""}
+    </div>
+  `).join("");
+
+  loadStats();
+}
+
+// Resolve
+async function resolve(id) {
+  const msg = document.getElementById("msg_" + id)?.value;
+
+  await fetch(API + "/resolve/" + id, {
+    method: "PUT",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      message: msg || "Work completed by authorities"
+    })
+  });
+
+  load();
+}
+
+// Reject
+async function reject(id) {
+  const reason = document.getElementById("rej_" + id)?.value;
+
+  await fetch(API + "/reject/" + id, {
+    method: "PUT",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      reason: reason || "Invalid complaint"
+    })
+  });
+
+  load();
+}
+
+// Done
+async function approve(id) {
+  await fetch(API + "/approve/" + id, { method: "PUT" });
+  load();
+}
+
+// Delete
+async function del(id) {
+  await fetch(API + "/delete/" + id, { method: "DELETE" });
+  load();
+}
+
+load();
+</script>
+
+</body>
+</html>
